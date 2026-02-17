@@ -1,0 +1,28 @@
+/* Code to find speciifc manipulation used on a table within multiple stored procs: */
+
+DECLARE @Table SYSNAME = N'dbo.YourTable';  -- Replace with your tableName
+DECLARE @TableId INT = OBJECT_ID(@Table);
+
+;WITH ReferencingProcs AS (
+    SELECT
+        ProcName = QUOTENAME(OBJECT_SCHEMA_NAME(p.object_id)) + N'.' + QUOTENAME(p.name),
+        m.definition
+    FROM sys.procedures p
+    JOIN sys.sql_modules m
+        ON m.object_id = p.object_id
+    JOIN sys.sql_expression_dependencies d
+        ON d.referencing_id = p.object_id
+    WHERE d.referenced_id = @TableId
+)
+SELECT ProcName
+FROM ReferencingProcs
+WHERE
+    -- has INSERT
+    definition LIKE '%insert%'
+    -- and looks like it's inserting into this table (covers common formats)
+    AND (
+        definition LIKE '%insert%into%'+@Table+'%'
+        OR definition LIKE '%insert%into%['+PARSENAME(@Table,2)+']%['+PARSENAME(@Table,1)+']%'
+        OR definition LIKE '%insert%into%'+PARSENAME(@Table,1)+'%'  -- unqualified (less strict)
+    )
+ORDER BY ProcName;
